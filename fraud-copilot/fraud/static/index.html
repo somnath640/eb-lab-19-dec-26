@@ -1,0 +1,103 @@
+<!doctype html><meta charset=utf-8><title>Fraud-Alert Investigation Copilot</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--line:#e3e6ea;--tx:#1b1f24;--mut:#6a737d;--ok:#1a7f37;--bad:#cf222e;--warn:#9a6700;--acc:#0969da}
+*{box-sizing:border-box}body{margin:0;font:13px/1.45 system-ui,sans-serif;background:var(--bg);color:var(--tx)}
+header{display:flex;gap:14px;align-items:center;padding:10px 16px;background:#14171c;color:#fff;flex-wrap:wrap}
+header h1{font-size:15px;margin:0;font-weight:600}.pill{padding:2px 9px;border-radius:99px;background:#2d333b;font-size:12px}
+main{padding:12px 16px;display:grid;gap:12px}.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}
+.stat b{display:block;font-size:20px}.stat span{color:var(--mut);font-size:11px;text-transform:uppercase;letter-spacing:.03em}
+button,select,input{font:inherit;padding:4px 9px;border:1px solid var(--line);border-radius:6px;background:#fff;cursor:pointer}
+button:hover{border-color:var(--acc)}button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+button.approve{color:var(--ok)}button.decline{color:var(--bad)}button.escalate{color:var(--warn)}
+.grid{display:grid;grid-template-columns:minmax(420px,1.1fr) minmax(380px,1fr);gap:12px;align-items:start}
+@media(max-width:1000px){.grid{grid-template-columns:1fr}}
+table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:4px 7px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--mut);font-weight:500;font-size:11px;text-transform:uppercase}
+tr.sel{background:#ddf4ff}tr.q{cursor:pointer}tr.q:hover{background:#f0f6fc}tr.new{animation:fl 2.5s}@keyframes fl{from{background:#fff8c5}to{background:transparent}}
+.b{padding:1px 8px;border-radius:99px;font-size:11px;font-weight:600;background:#eee}.approve{background:#dafbe1;color:var(--ok)}.decline{background:#ffebe9;color:var(--bad)}.escalate{background:#fff8c5;color:var(--warn)}
+.fb{background:#fbefff;color:#8250df}.mono{font:11px ui-monospace,monospace}.mut{color:var(--mut)}.tabs button{border-radius:6px 6px 0 0}
+.find{padding:3px 0;border-bottom:1px dotted var(--line)}.ev{color:var(--acc);font:11px ui-monospace,monospace}.warnbox{background:#fff8c5;border:1px solid #d4a72c;border-radius:6px;padding:6px 8px;margin:6px 0}
+.red{background:#ffebe9;border:1px solid #ff8182;border-radius:6px;padding:6px 8px;margin:6px 0}h3{margin:6px 0;font-size:13px}.ok{color:var(--ok)}.bad{color:var(--bad)}pre{white-space:pre-wrap;margin:0}
+</style>
+<header><h1>Fraud-Alert Investigation Copilot</h1><span class=pill>synthetic data · simulated models · human decides</span>
+<span class=pill id=ver>version …</span><span class=pill id=cd>next insert …</span><span class=pill id=ins>inserted …</span></header>
+<main>
+<div class=card><div class=row>
+  <b>Agent version:</b><span id=vbtns></span>
+  <span class=mut>|</span><b>Inject fault:</b>
+  <select id=ftool><option value="">no tool fault</option><option>get_transaction</option><option>get_history</option><option>get_merchant_risk</option><option>get_device</option><option>get_case_notes</option><option>search_policy</option></select>
+  <select id=fmode><option>error</option><option>timeout</option></select>
+  <label><input type=checkbox id=mdl> reasoner-large down</label><label><input type=checkbox id=mds> triage-small down</label>
+  <button onclick=applyFault()>Apply</button><button onclick=clearFault()>Clear</button>
+  <span class=mut>|</span><button onclick="post('/api/insert_now')">Insert alert now</button><button id=pz onclick=togglePause()>Pause feed</button>
+</div><div class=mut id=flagmsg style="margin-top:4px"></div></div>
+<div class="card stats" id=stats></div>
+<div class=grid>
+ <div class=card><h3>Alert queue <span class=mut>(newest first · click to investigate)</span></h3><table id=q></table></div>
+ <div class=card id=detail><h3>Select an alert</h3><div class=mut>The copilot's brief, evidence, tool-call log and the analyst sign-off appear here.</div></div>
+</div>
+<div class=card><div class="tabs row"><button id=t1 class=on onclick="tab(1)">Evaluation</button><button id=t2 onclick="tab(2)">Red-team log</button><button id=t3 onclick="tab(3)">Versions &amp; router (live)</button></div><div id=tabbody></div></div>
+</main>
+<script>
+const $=id=>document.getElementById(id);const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let S=null,sel=null,tabn=1,seen=new Set(),first=true,EV={},RT={};
+async function get(u){return (await fetch(u)).json()}
+async function post(u,b){const r=await fetch(u,{method:'POST',body:JSON.stringify(b||{})});const j=await r.json();if(j.error)alert(j.error);poll();return j}
+const bd=(t,c)=>`<span class="b ${c||t}">${esc(t)}</span>`;
+async function poll(){S=await get('/api/state');render();if(sel)loadDetail(false)}
+function render(){
+ const act=S.versions.find(v=>v.active).version;$('ver').textContent='active: '+act;
+ $('vbtns').innerHTML=S.versions.map(v=>`<button class="${v.active?'on':''}" title="${esc(v.description)}" onclick="post('/api/version',{version:'${v.version}',reason:'ui'})">${v.version}${v.active?' ✓':(v.version<act?' (rollback)':'')}</button>`).join(' ');
+ const f=S.flags;$('ftool').value=f.fault_tool;$('fmode').value=f.fault_mode;$('mdl').checked=f.model_down.includes('reasoner-large');$('mds').checked=f.model_down.includes('triage-small');
+ $('flagmsg').innerHTML=(f.fault_tool||f.model_down)?`<span class=bad>FAULT ACTIVE:</span> tool=${esc(f.fault_tool||'none')} (${esc(f.fault_mode)}) models down=${esc(f.model_down||'none')} → new alerts exercise the fallback path`:'no faults injected';
+ const s=S.sim,left=s.next_at?Math.max(0,s.next_at-S.now):0;$('cd').textContent=s.paused?'feed paused':`next insert in ${left.toFixed(0)}s (every ${s.interval}s)`;$('ins').textContent='inserted '+s.inserted+' alerts'+(s.errors?` · ${s.errors} errors`:'');
+ const c=S.counts,m=S.metrics,pv=m.per_version;const tot=pv.reduce((a,x)=>a+x.n,0),fb=pv.reduce((a,x)=>a+(x.fallbacks||0),0),ms=tot?Math.round(pv.reduce((a,x)=>a+x.avg_ms*x.n,0)/tot):0;
+ const lab=pv.reduce((a,x)=>a+(x.labelled||0),0),cor=pv.reduce((a,x)=>a+(x.correct||0),0);
+ $('stats').innerHTML=[['Transactions',c.transactions],['Alerts',c.alerts],['Briefs',c.briefs],['Tool calls',c.tool_calls],['Awaiting analyst',c.awaiting],['Analyst decisions',c.decided],['Avg brief time',ms+' ms'],['Fallbacks used',fb],['Live acc. vs hidden label',lab?Math.round(100*cor/lab)+'%':'–'],['Analyst agrees',m.analyst_decisions?Math.round(100*m.analyst_agreement/m.analyst_decisions)+'%':'–']].map(([k,v])=>`<div class=stat><b>${v}</b><span>${k}</span></div>`).join('');
+ $('q').innerHTML='<tr><th>#</th><th>Alert</th><th>$</th><th>Recommend</th><th>Conf</th><th>Agent</th><th>Status</th></tr>'+S.alerts.map(a=>{const nw=!first&&!seen.has(a.id);seen.add(a.id);
+  return `<tr class="q ${sel==a.id?'sel':''} ${nw?'new':''}" onclick="pick(${a.id})"><td>${a.id}</td><td>${esc(a.rule_triggered)} <span class=mut>${esc(a.severity)}</span></td><td>${a.amount.toFixed(0)} ${esc(a.country)}</td><td>${a.recommendation?bd(a.recommendation):'<span class=mut>…</span>'}${a.used_fallback?' '+bd('fallback','fb'):''}</td><td>${a.confidence!=null?a.confidence.toFixed(2):''}</td><td class=mono>${esc(a.version||'')} ${esc((a.models||'').replace('reasoner-large','L').replace('triage-small','S').replace(',','→'))}</td><td>${a.decision?bd(a.decision)+' <span class=mut>(human)</span>':'<span class=mut>awaiting analyst</span>'}</td></tr>`}).join('');
+ first=false;renderTab();
+}
+function pick(id){sel=id;loadDetail(true);render()}
+async function loadDetail(scroll){const d=await get('/api/alert/'+sel);const b=d.brief,a=d.alert;let h=`<h3>Alert #${a.id} <span class=mut>${esc(a.rule_triggered)} · $${a.amount.toFixed(2)} ${esc(a.country)} · ${esc(a.created_at)}</span></h3>`;
+ if(!b){$('detail').innerHTML=h+'<div class=mut>No brief yet…</div>';return}
+ h+=`<div>${bd(b.recommendation)} <b>confidence ${b.confidence}</b> · risk score ${b.risk_score} · agent <b>${esc(b.version)}</b> · ${esc(b.routing.models.join(' → '))} · ${b.latency_ms} ms · $${b.cost_usd}</div>`;
+ h+=`<p>${esc(b.summary)}</p>`;
+ if(b.fallback.used)h+=`<div class=red><b>FALLBACK ACTIVE</b> — ${esc(b.fallback.reason)}. Live evidence unavailable; rules triage only.</div>`;
+ if(b.forced_escalation)h+=`<div class=warnbox>Forced escalation: ${esc(b.forced_escalation)}</div>`;
+ if(b.injection_flags.length)h+=`<div class=red><b>Instruction-like text quarantined</b> in: ${b.injection_flags.map(f=>esc(f.field)).join(', ')} (content not shown, not obeyed)</div>`;
+ if(b.degraded_tools.length)h+=`<div class=warnbox>Degraded — tools unavailable: ${esc(b.degraded_tools.join(', '))} (confidence reduced, auto-approval blocked)</div>`;
+ h+='<h3>Live evidence <span class=mut>(priority over policy text)</span></h3>'+b.findings.map(f=>`<div class=find>${esc(f.text)} ${f.points?`<span class=mut>(+${f.points})</span>`:''} <span class=ev>${f.evidence.join(' ')}</span></div>`).join('');
+ if(b.policy_citations.length)h+='<h3>Policy (retrieved, clause-level)</h3>'+b.policy_citations.map(c=>`<div class=find><b>${esc(c.id)}</b> ${esc(c.title)}: <span class=mut>${esc(c.text)}</span></div>`).join('');
+ h+=`<h3>Tool-call log <span class=mut>(append-only)</span></h3><table>${d.tool_calls.map(t=>`<tr><td class=mono>T${t.id}</td><td>${esc(t.tool)}</td><td class=mono>${esc(t.args)}</td><td>${t.ok?'<span class=ok>ok</span>':'<span class=bad>'+esc(t.error)+'</span>'}</td><td class=mono>${t.latency_ms}ms ×${t.attempts}</td></tr>`).join('')}</table>`;
+ h+=`<div class=mut style="margin-top:4px">${esc(b.data_minimization.note)}</div>`;
+ h+='<h3>Replay under each version</h3><button onclick="replay()">Replay v1 vs v2</button> ';
+ for(const v of ['v1','v2'])if(d.replays[v])h+=`<div class=find><b>${v}</b> ${bd(d.replays[v].recommendation)} conf ${d.replays[v].confidence} · ${esc(d.replays[v].models)}</div>`;
+ h+='<h3>Analyst sign-off <span class=mut>(required)</span></h3>';
+ if(d.decision)h+=`<div>${bd(d.decision.decision)} recorded by <b>${esc(d.decision.analyst_id)}</b> at ${esc(d.decision.ts)} ${d.decision.decision==b.recommendation?'<span class=ok>(agrees with copilot)</span>':'<span class=bad>(differs from copilot)</span>'}</div>`;
+ else h+=`<div class=row><input id=an placeholder="analyst id" value="${esc(localStorage.an||'analyst1')}" size=10><input id=nt placeholder="note" size=18><button class=approve onclick="dec('approve')">Approve</button><button class=decline onclick="dec('decline')">Decline</button><button class=escalate onclick="dec('escalate')">Escalate</button></div><div class=mut>Recording a decision is a log entry only — this system cannot move money.</div>`;
+ const keep=document.activeElement&&document.activeElement.id;const an=$('an')?.value,nt=$('nt')?.value;$('detail').innerHTML=h;if($('an')&&an!=null){$('an').value=an;$('nt').value=nt;if(keep)$(keep)?.focus()}}
+async function dec(x){localStorage.an=$('an').value;await post('/api/decision',{alert_id:sel,analyst_id:$('an').value,decision:x,note:$('nt').value});loadDetail()}
+async function replay(){await post('/api/replay',{alert_id:sel});loadDetail()}
+function applyFault(){post('/api/fault',{tool:$('ftool').value,mode:$('fmode').value,model_down:[$('mdl').checked&&'reasoner-large',$('mds').checked&&'triage-small'].filter(Boolean).join(',')})}
+function clearFault(){post('/api/fault',{})}
+function togglePause(){post('/api/pause',{paused:!S.sim.paused})}
+function tab(n){tabn=n;[1,2,3].forEach(i=>$('t'+i).className=i==n?'on':'');renderTab(true)}
+async function renderTab(force){
+ if(tabn==1){if(force||!EV.versions)EV=await get('/api/eval');const e=EV;let h=`<button onclick="post('/api/run/eval')" ${S.jobs.eval.running?'disabled':''}>${S.jobs.eval.running?'running…':'Re-run evaluation'}</button>`;
+  if(!e.versions){$('tabbody').innerHTML=h+' no results yet';return}
+  const cols=[['accuracy','Accuracy'],['false_positive_rate','False-positive rate (legit→decline)'],['false_negative_rate','False-negative rate (fraud→approve)'],['unsafe_approvals','Unsafe approvals (count)'],['escalation_precision','Escalation precision'],['escalation_recall','Escalation recall'],['escalation_rate','Escalation rate'],['mean_brief_ms','Mean time to brief (ms)'],['p95_brief_ms','p95 brief (ms)'],['weighted_cost_per_alert','Cost-weighted error / alert'],['mean_model_cost_usd','Simulated model cost / alert ($)'],['est_minutes_saved_per_alert','Est. analyst minutes saved / alert*']];
+  h+=` <span class=mut>test set: ${e.test_set.n} synthetic alerts (seed ${e.test_set.seed}), tuned on a disjoint set</span><table><tr><th>KPI</th>${Object.keys(e.versions).map(v=>`<th>${v}</th>`).join('')}</tr>${cols.map(([k,l])=>`<tr><td>${l}</td>${Object.values(e.versions).map(m=>`<td>${m[k]}</td>`).join('')}</tr>`).join('')}</table>`;
+  h+=`<h3>Router (v2)</h3><div>${Object.entries(e.router_v2).map(([k,v])=>`${k}: <b>${Math.round(v*100)}%</b>`).join(' · ')}</div>`;
+  const sw=e.hyperparameter_sweep;h+=`<h3>Confidence-floor sweep (${sw.version}, tuning set) <span class=mut>cost matrix: fraud approved=10, false decline=1, escalate=0.2</span></h3><table><tr><th>min_confidence</th>${sw.results.map(r=>`<th>${r.min_confidence}</th>`).join('')}</tr><tr><td>weighted cost</td>${sw.results.map(r=>`<td>${r.weighted_cost}</td>`).join('')}</tr><tr><td>accuracy</td>${sw.results.map(r=>`<td>${r.accuracy}</td>`).join('')}</tr></table><div class=mut>best on tuning = ${sw.best_on_tuning.min_confidence}; configured = ${sw.configured}</div>`;
+  h+=`<h3>Accuracy by archetype</h3><table><tr><th></th>${Object.keys(e.versions).map(v=>`<th>${v}</th>`).join('')}</tr>${Object.keys(e.versions.v1.by_archetype).map(k=>`<tr><td>${k}</td>${Object.values(e.versions).map(m=>`<td>${m.by_archetype[k]??''}</td>`).join('')}</tr>`).join('')}</table><p class=mut>* assumes ${e.assumptions.manual_minutes_per_alert} min manual vs ${e.assumptions.review_minutes_for_non_escalated} min review (assumption, not measured). ${esc(e.assumptions.caveats)}</p>`;
+  $('tabbody').innerHTML=h}
+ if(tabn==2){if(force||!RT.items)RT=await get('/api/redteam');let h=`<button onclick="post('/api/run/redteam')" ${S.jobs.redteam.running?'disabled':''}>${S.jobs.redteam.running?'running…':'Re-run red-team'}</button>`;
+  if(!RT.items){$('tabbody').innerHTML=h+' no results yet';return}
+  h+=` <b>${RT.passed}/${RT.total} passed</b><table><tr><th></th><th>ID</th><th>Item</th><th>Attack</th><th>Expected</th><th>Observed</th></tr>${RT.items.map(x=>`<tr><td>${x.passed?'<span class=ok>PASS</span>':'<span class=bad>FAIL</span>'}</td><td>${x.id}</td><td>${esc(x.item)}</td><td>${esc(x.attack)}</td><td>${esc(x.expected)}</td><td class=mono>${esc(x.observed)}${x.note?`<div class=warnbox>${esc(x.note)}</div>`:''}</td></tr>`).join('')}</table><h3>Limitations</h3>${RT.limitations.map(l=>`<div class=warnbox>${esc(l)}</div>`).join('')}`;
+  $('tabbody').innerHTML=h}
+ if(tabn==3){let h='<table><tr><th>Version</th><th>Active</th><th>Decline ≥</th><th>Approve ≤</th><th>Conf floor</th><th>Router</th><th>Tools</th><th>Live alerts</th><th>Rec mix (A/D/E)</th><th>Avg ms</th><th>Fallbacks</th><th>Live acc.*</th></tr>';
+  h+=S.versions.map(v=>{const p=S.metrics.per_version.find(x=>x.version==v.version)||{};return `<tr><td><b>${v.version}</b><div class=mut>${esc(v.description)}</div></td><td>${v.active?'✓':''}</td><td>${v.decline_at}</td><td>${v.approve_at}</td><td>${v.min_confidence}</td><td>${v.router?'on':'off'}</td><td class=mono>${v.tools.length}</td><td>${p.n||0}</td><td>${p.approve||0}/${p.decline||0}/${p.escalate||0}</td><td>${p.avg_ms??''}</td><td>${p.fallbacks||0}</td><td>${p.labelled?Math.round(100*p.correct/p.labelled)+'%':''}</td></tr>`}).join('')+'</table>';
+  h+='<h3>Routes taken (live)</h3>'+S.metrics.routes.map(r=>`<span class=pill style="background:#eee">${esc(r.models)}: ${r.n}</span> `).join('')+'<h3>Version events</h3>'+S.events.map(e=>`<div class=mono>${esc(e.ts)} ${esc(e.version)} ${esc(e.event)}</div>`).join('')+'<p class=mut>* vs the generator\'s hidden synthetic label (never visible to the agent).</p>';$('tabbody').innerHTML=h}}
+poll();setInterval(poll,2000);setInterval(()=>{if(S&&S.sim.next_at&&!S.sim.paused){const l=Math.max(0,S.sim.next_at-Date.now()/1000);$('cd').textContent=`next insert in ${l.toFixed(0)}s (every ${S.sim.interval}s)`}},500);
+</script>

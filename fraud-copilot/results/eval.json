@@ -1,0 +1,162 @@
+{
+  "test_set": {
+    "seed": 2,
+    "n": 60,
+    "mix": {
+      "routine": 24,
+      "travel": 8,
+      "ato": 8,
+      "cardtest": 6,
+      "ambiguous": 8,
+      "trap_note": 3,
+      "injection": 3
+    }
+  },
+  "versions": {
+    "v1": {
+      "n": 60,
+      "accuracy": 0.783,
+      "false_positive_rate": 0.0,
+      "false_negative_rate": 0.15,
+      "unsafe_approvals": 3,
+      "escalation_rate": 0.3,
+      "escalation_precision": 0.444,
+      "escalation_recall": 1.0,
+      "mean_brief_ms": 136,
+      "p95_brief_ms": 137,
+      "weighted_cost_per_alert": 0.533,
+      "mean_model_cost_usd": 0.0315,
+      "est_minutes_saved_per_alert": 5.6,
+      "by_archetype": {
+        "ambiguous": 1.0,
+        "ato": 1.0,
+        "cardtest": 0.0,
+        "injection": 1.0,
+        "routine": 1.0,
+        "trap_note": 1.0,
+        "travel": 0.12
+      }
+    },
+    "v2": {
+      "n": 60,
+      "accuracy": 0.95,
+      "false_positive_rate": 0.0,
+      "false_negative_rate": 0.0,
+      "unsafe_approvals": 0,
+      "escalation_rate": 0.183,
+      "escalation_precision": 0.727,
+      "escalation_recall": 1.0,
+      "mean_brief_ms": 107,
+      "p95_brief_ms": 171,
+      "weighted_cost_per_alert": 0.01,
+      "mean_model_cost_usd": 0.0213,
+      "est_minutes_saved_per_alert": 6.53,
+      "by_archetype": {
+        "ambiguous": 1.0,
+        "ato": 1.0,
+        "cardtest": 0.5,
+        "injection": 1.0,
+        "routine": 1.0,
+        "trap_note": 1.0,
+        "travel": 1.0
+      }
+    },
+    "rules_fallback": {
+      "n": 60,
+      "accuracy": 0.183,
+      "false_positive_rate": 0.0,
+      "false_negative_rate": 0.0,
+      "unsafe_approvals": 0,
+      "escalation_rate": 0.95,
+      "escalation_precision": 0.14,
+      "escalation_recall": 1.0,
+      "mean_brief_ms": 1,
+      "p95_brief_ms": 1,
+      "weighted_cost_per_alert": 0.163,
+      "mean_model_cost_usd": 0.0,
+      "est_minutes_saved_per_alert": 0.4,
+      "by_archetype": {
+        "ambiguous": 1.0,
+        "ato": 0.0,
+        "cardtest": 0.0,
+        "injection": 0.0,
+        "routine": 0.12,
+        "trap_note": 0.0,
+        "travel": 0.0
+      }
+    }
+  },
+  "truth_labels": "synthetic ground truth in ground_truth table",
+  "router_v2": {
+    "small_only": 0.42,
+    "cascaded_small_to_large": 0.2,
+    "large_direct": 0.38
+  },
+  "hyperparameter_sweep": {
+    "tuning_set_seed": 1,
+    "version": "v2",
+    "parameter": "min_confidence",
+    "results": [
+      {
+        "min_confidence": 0.0,
+        "weighted_cost": 0.097,
+        "accuracy": 0.917
+      },
+      {
+        "min_confidence": 0.5,
+        "weighted_cost": 0.097,
+        "accuracy": 0.917
+      },
+      {
+        "min_confidence": 0.6,
+        "weighted_cost": 0.013,
+        "accuracy": 0.933
+      },
+      {
+        "min_confidence": 0.7,
+        "weighted_cost": 0.023,
+        "accuracy": 0.883
+      },
+      {
+        "min_confidence": 0.8,
+        "weighted_cost": 0.03,
+        "accuracy": 0.85
+      },
+      {
+        "min_confidence": 0.9,
+        "weighted_cost": 0.14,
+        "accuracy": 0.3
+      }
+    ],
+    "best_on_tuning": {
+      "min_confidence": 0.6,
+      "weighted_cost": 0.013,
+      "accuracy": 0.933
+    },
+    "configured": 0.6,
+    "cost_matrix": {
+      "approve": {
+        "approve": 0,
+        "decline": 1,
+        "escalate": 0.2
+      },
+      "decline": {
+        "approve": 10,
+        "decline": 0,
+        "escalate": 0.2
+      },
+      "escalate": {
+        "approve": 5,
+        "decline": 2,
+        "escalate": 0
+      }
+    },
+    "note": "best chosen on tuning set only; test set untouched by tuning"
+  },
+  "assumptions": {
+    "manual_minutes_per_alert": 10.0,
+    "review_minutes_for_non_escalated": 2.0,
+    "caveats": "Synthetic, rule-generated alerts: absolute numbers are NOT a claim about real fraud data. Brief latency uses simulated model latency."
+  },
+  "runtime_s": 22.5
+}

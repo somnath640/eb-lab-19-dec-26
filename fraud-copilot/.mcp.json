@@ -1,0 +1,1 @@
+{ "mcpServers": { "fraud-copilot": { "command": "../.venv/bin/python", "args": ["-m", "fraud.mcp_server"], "env": { "FRAUD_DB": "fraud_live.db" } } } }
