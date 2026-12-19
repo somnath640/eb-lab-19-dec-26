@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "test-platform": {
+      "command": ".venv/bin/python",
+      "args": ["-m", "testplatform.server"],
+      "env": { "TP_DB": "testplatform.db" }
+    }
+  }
+}
